@@ -2,17 +2,13 @@
 
 #pragma once
 
-#include "JsEnv.h"
-
 #include "CoreMinimal.h"
+#include "PuertsNamespaceDef.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "UObject/UObjectArray.h"
 #include "TSSubsystem.generated.h"
 
-namespace puerts
-{
-	class FSourceFileWatcher;
-}
+namespace PUERTS_NAMESPACE { class FJsEnv; }
 
 USTRUCT(BlueprintType)
 struct FTSEventData
@@ -57,6 +53,8 @@ class PUERTSTOOL_API UTSSubsystem : public UGameInstanceSubsystem
 	GENERATED_BODY()
 
 private:
+	TSharedPtr<PUERTS_NAMESPACE::FJsEnv> JsEnv;
+
 	UPROPERTY()
 	TMap<FName, FTSCallBack> m_mapEvent;
 
@@ -103,13 +101,6 @@ public:
 	//是否是DS服务器
 	UFUNCTION(BlueprintPure, Category = "TSSubsystem")
 	bool IsDS();
-	
-	
-	#if WITH_EDITOR
-		TSharedPtr<PUERTS_NAMESPACE::FSourceFileWatcher> SourceFileWatcher;
-	
-		void HotReloadJavaScriptEnv(const FString& Path);
-	#endif
 	
 	//缓存蓝图类到m_arrCacheClass
 	UFUNCTION(BlueprintCallable, Category = "TSSubsystem")

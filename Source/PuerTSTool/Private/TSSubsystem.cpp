@@ -3,10 +3,15 @@
 
 #include "TSSubsystem.h"
 #include <Kismet/GameplayStatics.h>
-#include <PuertsModule.h>
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "JsEnv.h"
+#include "JSLogger.h"
+#include "Misc/ConfigCacheIni.h"
+#include "ScriptFileLoader.h"
 
 #include "PuerTSToolLogChannels.h"
-#include "SourceFileWatcher.h"
+#include "Misc/CoreDelegates.h"
 
 #if ENGINE_MAJOR_VERSION >= 5 && ENGINE_MINOR_VERSION >= 6
 constexpr EInternalObjectFlags AutoMixinAsyncObjectFlags = EInternalObjectFlags_AsyncLoading | EInternalObjectFlags::Async;
@@ -24,50 +29,35 @@ void UTSSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	// TS侧注册路径后，后续新加载出的UClass会通过NotifyUObjectCreated进入自动绑定流程。
 	StartAutoMixinListen();
 
-	//-----------------------------------PuertsModule.cpp中添加此段代码,提供外部接口访问JsEnv-----------------------------------
-	//virtual puerts::FJsEnv* GetJsEnv()
-	//{
-	//	return JsEnv.Get();
-	//}
-	//-----------------------------------PuertsModule.cpp中添加此段代码,提供外部接口访问JsEnv-----------------------------------
-	//要启用下方的构造JsEnv的方式，需要在对应PuertsModule添加上述函数:
-	puerts::FJsEnv* GameScript = IPuertsModule::Get().GetJsEnv();
-
-
-	//TSharedPtr<puerts::FJsEnv> GameScript;
-	//GameScript = MakeShared<puerts::FJsEnv>();
-
+	int32 Port = -1;
+	bool bWait = false;
+#if !UE_BUILD_SHIPPING
+	FConfigFile Config;
+	FConfigCacheIni::LoadLocalIniFile(Config, TEXT("Puerts"), true);
+	const TCHAR* Section = TEXT("/Script/Puerts.PuertsSetting");
+	bool bDebug = false;
+	Config.GetBool(Section, TEXT("DebugEnable"), bDebug);
+	if (bDebug)
+	{
+		Port = 8080;
+		Config.GetInt(Section, TEXT("DebugPort"), Port);
+		Config.GetBool(Section, TEXT("WaitDebugger"), bWait);
 #if WITH_EDITOR
-
-	std::function<void(const FString&)> SourceLoadedCallback = nullptr;
-
-	SourceFileWatcher = MakeShared<PUERTS_NAMESPACE::FSourceFileWatcher>(
-		[this](const FString& InPath)
+		if (const FWorldContext* Context = GetGameInstance()->GetWorldContext())
 		{
-			HotReloadJavaScriptEnv(InPath);
-		});
-	SourceLoadedCallback = [this](const FString& InPath)
-	{
-		if (SourceFileWatcher.IsValid())
-		{
-			SourceFileWatcher->OnSourceLoaded(InPath);
+			Port += FMath::Max(0, Context->PIEInstance);
 		}
-	};
 #endif
-	
-	if (GameScript != nullptr)
-	{
-		TArray<TPair<FString, UObject*>> Arguments;
-		Arguments.Add(TPair<FString, UObject*>(TEXT("GameInstance"), UGameplayStatics::GetGameInstance(this)));
-		if (GetGameInstance()->IsDedicatedServerInstance())
-		{
-
-		}
-		else
-		{
-			GameScript->Start("QuickStart", Arguments);
-		}
 	}
+#endif
+	JsEnv = MakeShared<PUERTS_NAMESPACE::FJsEnv>(
+		std::make_shared<PUERTS_NAMESPACE::FDefaultScriptFileLoader>(),
+		std::make_shared<PUERTS_NAMESPACE::FDefaultLogger>(), Port);
+	if (Port >= 0 && bWait)
+	{
+		JsEnv->WaitDebugger();
+	}
+	JsEnv->Start(TEXT("QuickStart"), { { TEXT("GameInstance"), GetGameInstance() } });
 	UE_LOG(LogPuerTSTool, Log, TEXT("UTSSubsystem Initialize"));
 }
 
@@ -75,8 +65,6 @@ void UTSSubsystem::Deinitialize()
 {
 	// Subsystem销毁前先移除全局UObject监听，避免后续对象创建回调到已释放的Subsystem。
 	StopAutoMixinListen();
-
-	Super::Deinitialize();
 
 	TArray<FTSEventData> eventData;
 	this->CallTSEvent(FName("ReleaseTS"), eventData);
@@ -87,6 +75,9 @@ void UTSSubsystem::Deinitialize()
 
 	// 自动Mixin的Native状态不依赖TS侧ReleaseTS是否执行成功，这里主动清理路径、弱引用和候选队列。
 	ClearAutoMixinClasses();
+	OnTSFunction.Unbind();
+	JsEnv.Reset();
+	Super::Deinitialize();
 }
 
 bool UTSSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -159,26 +150,6 @@ bool UTSSubsystem::IsDS()
 {
 	return GetGameInstance()->IsDedicatedServerInstance();
 }
-
-#if WITH_EDITOR
-void UTSSubsystem::HotReloadJavaScriptEnv(const FString& Path)
-{
-	puerts::FJsEnv* JsEnv = IPuertsModule::Get().GetJsEnv();
-	if (JsEnv!=nullptr)
-	{
-		TArray<uint8> Source;
-		if (FFileHelper::LoadFileToArray(Source, *Path))
-		{
-			JsEnv->ReloadSource(Path, puerts::PString(reinterpret_cast<const char*>(Source.GetData()), Source.Num()));
-			UE_LOG(LogPuerTSToolEditor, Display, TEXT("hot reload file success for %s"), *Path);
-		}
-		else
-		{
-			UE_LOG(LogTemp, Error, TEXT("read file fail for %s"), *Path);
-		}
-	}
-}
-#endif
 
 void UTSSubsystem::CacheClass(const UClass* _UClass)
 {

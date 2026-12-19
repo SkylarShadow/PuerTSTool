@@ -26,6 +26,7 @@ public class PuerTSTool : ModuleRules
 			new string[]
 			{
 				"Core",
+				"ScriptEnv",
 				// ... add other public dependencies that you statically link with here ...
 			}
 			);
@@ -38,8 +39,7 @@ public class PuerTSTool : ModuleRules
 				"Engine",
 				"Slate",
 				"SlateCore",
-                "Puerts",
-                "JsEnv"
+				"JsEnv"
 				// ... add private dependencies that you statically link with here ...	
 			}
 			);

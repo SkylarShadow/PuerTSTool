@@ -13,6 +13,7 @@
         "check": "npm run type-check && npm run lint:check && npm run format:check",
         "check:build": "npm run check && npm run build",
         "watch": "tsc -p tsconfig.json --watch",
+        "hotreload": "npx --yes --ignore-scripts v8-hot-reload-kit@0.0.21 watch Content/JavaScript -h 127.0.0.1 -p 8080",
         "build": "tsc -p tsconfig.json"
     },
     "author": "Skylar",
