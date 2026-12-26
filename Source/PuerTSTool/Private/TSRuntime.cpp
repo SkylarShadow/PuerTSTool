@@ -15,6 +15,10 @@
 #if WITH_EDITOR
 #include "Editor.h"
 #include "Settings/LevelEditorPlaySettings.h"
+#else
+#include "Components/ActorComponent.h"
+#include "Engine/Level.h"
+#include "Streaming/LevelStreamingDelegates.h"
 #endif
 
 namespace
@@ -79,7 +83,12 @@ class FTSSession
     TMap<TWeakObjectPtr<UClass>, FName> Installed;
     TSet<TWeakObjectPtr<UClass>> Unbound;
     TSet<FName> Compiling;
-    FDelegateHandle EndLoad, WorldInit, WorldEnd, GC;
+    FDelegateHandle WorldInit, WorldEnd, GC;
+#if WITH_EDITOR
+    FDelegateHandle EndLoad;
+#else
+    FDelegateHandle LevelVisible;
+#endif
     bool Busy = false;
     bool Faulted = false;
     uint64 Generation = 0;
@@ -210,9 +219,18 @@ class FTSSession
         }
         UE_LOG(LogPuerTSTool, Display, TEXT("Session slots=%d bindings=%d"), Count, Table.Rows.Num());
         WorldInit = FWorldDelegates::OnPostWorldInitialization.AddLambda(
-            [this](UWorld* W, const UWorld::InitializationValues) { Watch(W); });
+            [this](UWorld* W, const UWorld::InitializationValues)
+            {
+                Watch(W);
+#if !WITH_EDITOR
+                // Placed actors bypass the spawn hook. Include maps loaded after GameInstance::Init.
+                if (W && W->IsGameWorld() && !Busy)
+                    Scan();
+#endif
+            });
         WorldEnd = FWorldDelegates::OnWorldCleanup.AddLambda([this](UWorld* W, bool, bool) { Forget(W); });
         GC = FCoreUObjectDelegates::GetPostGarbageCollect().AddRaw(this, &FTSSession::Sweep);
+#if WITH_EDITOR
         EndLoad = FCoreUObjectDelegates::OnEndLoadPackage.AddLambda(
             [this](const FEndLoadPackageContext& C)
             {
@@ -228,6 +246,25 @@ class FTSSession
                             Ensure(Cl);
                 }
             });
+#else
+        // Cooked games cannot rely on OnEndLoadPackage. LevelAddedToWorld is too late
+        // for BeginPlay. Only visit this incoming level, not the whole binding table per cell.
+        LevelVisible = FLevelStreamingDelegates::OnLevelBeginMakingVisible.AddLambda(
+            [this](UWorld* W, const ULevelStreaming*, ULevel* Level)
+            {
+                if (!IsInGameThread() || !W || !W->IsGameWorld() || !Level || Busy)
+                    return;
+                for (AActor* Actor : Level->Actors)
+                {
+                    if (!IsValid(Actor))
+                        continue;
+                    Ensure(Actor->GetClass());
+                    for (UActorComponent* Component : Actor->GetComponents())
+                        if (IsValid(Component))
+                            Ensure(Component->GetClass());
+                }
+            });
+#endif
         for (auto& C : GEngine->GetWorldContexts())
             Watch(C.World());
         return true;
@@ -235,7 +272,11 @@ class FTSSession
 
     ~FTSSession()
     {
+#if WITH_EDITOR
         FCoreUObjectDelegates::OnEndLoadPackage.Remove(EndLoad);
+#else
+        FLevelStreamingDelegates::OnLevelBeginMakingVisible.Remove(LevelVisible);
+#endif
         FWorldDelegates::OnPostWorldInitialization.Remove(WorldInit);
         FWorldDelegates::OnWorldCleanup.Remove(WorldEnd);
         FCoreUObjectDelegates::GetPostGarbageCollect().Remove(GC);
