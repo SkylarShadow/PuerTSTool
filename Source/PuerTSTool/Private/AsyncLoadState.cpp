@@ -2,6 +2,7 @@
 
 
 #include "AsyncLoadState.h"
+#include "TSSubsystem.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/AssetManager.h"
 
@@ -17,5 +18,5 @@ void UAsyncLoadState::StartLoad(FString InPath)
 void UAsyncLoadState::LoadFinish(FSoftClassPath InSoftBPClassPath)
 {
     TSoftClassPtr<UObject> ClassPtr = TSoftClassPtr<UObject>(InSoftBPClassPath);
-    LoadedCallback.ExecuteIfBound(ClassPtr.Get());
+    LoadedCallback.ExecuteIfBound(UTSSubsystem::EnsureBound(ClassPtr.Get()) ? ClassPtr.Get() : nullptr);
 }

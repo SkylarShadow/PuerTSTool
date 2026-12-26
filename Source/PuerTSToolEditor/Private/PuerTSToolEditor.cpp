@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "PuerTSToolEditor.h"
+#include "AutoMixin/AutoMixinUtils.h"
 
 #include "ISettingsModule.h"
 #include "PuerTSToolSettings.h"
@@ -26,15 +27,25 @@ FPuerTSToolEditorModule::~FPuerTSToolEditorModule() = default;
 void FPuerTSToolEditorModule::StartupModule()
 {
 
-	FPuerTSToolStyle::Initialize();
+    if (IsRunningCommandlet())
+    {
+        if (IsRunningCookCommandlet())
+        {
+            FString Error;
+            AutoMixinUtils::Build(Error);
+        }
+        return;
+    }
+    FPuerTSToolStyle::Initialize();
 	FPuerTSToolStyle::ReloadTextures();
 	FPuerTSToolCommands::Register();
 
 	RegisterSettings();
 	
 	DeployPuerTSFramework();
+
 	
-	FCoreDelegates::OnPostEngineInit.AddRaw(this,&FPuerTSToolEditorModule::OnPostEngineInit);
+	FCoreDelegates::GetOnPostEngineInit().AddRaw(this,&FPuerTSToolEditorModule::OnPostEngineInit);
 	
 	AutoMixinBPToolBar = MakeShared<FAutoMixinBPToolBar>();
 	AutoMixinCMToolBar = MakeShared<FAutoMixinCMToolBar>();
@@ -47,19 +58,10 @@ void FPuerTSToolEditorModule::DeployPuerTSFramework() const
 {
 	const UPuerTSToolSettings* Settings = GetDefault<UPuerTSToolSettings>();
 	
-	// 插件内 TypeScript 框架目录
-	const FString SourceDir = IPluginManager::Get()
-	.FindPlugin("PuerTSTool")
-	->GetBaseDir() / Settings->TypeScriptDir;
+    const FString SourceDir = IPluginManager::Get().FindPlugin("PuerTSTool")->GetBaseDir() / TEXT("TypeScript");
+    const FString TargetDir = AutoMixinUtils::GetTypeScriptRootPath();
 
-	// 项目目录下 TypeScript	部署位置
-	//原本是 FString TargetDir = FPaths::Combine(FPaths::ProjectDir(),Settings->TypeScriptDir);
-	//因为需要进行白名单过滤所以更改
-	const FString TargetDir = FPaths::Combine(
-		FPaths::ProjectDir()
-	);
-
-	IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
+    IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
 
 	// 1️ 确保目标目录存在
 	if (!PlatformFile.DirectoryExists(*TargetDir))
@@ -77,7 +79,7 @@ void FPuerTSToolEditorModule::DeployPuerTSFramework() const
 	{
 		// 转换为相对路径
 		FString RelativePath = SrcFile;
-		FPaths::MakePathRelativeTo(RelativePath, *SourceDir);
+		FPaths::MakePathRelativeTo(RelativePath, *(SourceDir / TEXT("")));
 
 		const FString DestFile = FPaths::Combine(TargetDir, RelativePath);
 		
@@ -122,7 +124,7 @@ void FPuerTSToolEditorModule::DeployPuerTSFramework() const
 			}
 		}
 
-		if (bDoNotOverwrite && PlatformFile.FileExists(*DestFile))
+		if (PlatformFile.FileExists(*DestFile) && (bDoNotOverwrite || !NormalizedPath.StartsWith(TEXT("Framework/"))))
 		{
 			continue;
 		}
@@ -145,7 +147,9 @@ void FPuerTSToolEditorModule::DeployPuerTSFramework() const
 
 void FPuerTSToolEditorModule::ShutdownModule()
 {
-	if (BridgeServer)
+	if (IsRunningCommandlet()) return;
+    AutoMixinUtils::StopWatching();
+    if (BridgeServer)
 	{
 		BridgeServer->Stop();
 		BridgeServer.Reset();
@@ -153,7 +157,7 @@ void FPuerTSToolEditorModule::ShutdownModule()
 	
 	UnregisterSettings();
 	
-	FCoreDelegates::OnPostEngineInit.RemoveAll(this);
+	FCoreDelegates::GetOnPostEngineInit().RemoveAll(this);
 	
 	AutoMixinBPToolBar->Uninitialize();
 	AutoMixinCMToolBar->Uninitialize();
@@ -202,7 +206,8 @@ void FPuerTSToolEditorModule::OnPostEngineInit()
 	}
 
 	const UPuerTSToolSettings* Settings = GetDefault<UPuerTSToolSettings>();
-	if (Settings->bEnableVSCodeBridge)
+	AutoMixinUtils::StartWatching();
+    if (Settings->bEnableVSCodeBridge)
 	{
 		BridgeServer = MakeUnique<FPuerTSBridgeServer>();
 		BridgeServer->Start(Settings->VSCodeBridgePort);

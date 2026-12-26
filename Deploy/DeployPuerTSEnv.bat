@@ -212,7 +212,7 @@ if "%RUN_NPM_INSTALL%"=="1" (
     popd
     if not "!NPM_INSTALL_EXIT!"=="0" (
         echo [PuerTSTool] npm install failed with exit code !NPM_INSTALL_EXIT!.
-        echo Check whether Content\JavaScript\PuertsEditor exists when package.json uses local puerts-editor dependency.
+        echo Check your Node.js installation and npm registry settings.
         goto :failed
     )
 ) else (

@@ -53,10 +53,6 @@ public:
 	UPROPERTY(VisibleAnywhere, Config, Category = "PuerTSTool|AutoMixin", meta = (DisplayName = "TypeScript Directory"))
 	FString TypeScriptDir;
 
-	//import mixin的ts文件
-	UPROPERTY(VisibleAnywhere, Config, Category = "PuerTSTool|AutoMixin", meta = (DisplayName = "Import Mixin File Name"))
-	FString ImportMixinFileName;
-	
 	// DoNotOverwritePaths 命中的目标文件已存在时不覆盖，目标文件不存在时仍会部署复制。
 	// 1. 相对于插件内 TypeScript 目录
 	// 2. 支持两种写法：

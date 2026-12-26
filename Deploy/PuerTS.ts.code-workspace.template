@@ -176,7 +176,7 @@
             },
             {
                 "label": "PuerTS: Watch TS",
-                "detail": "Keep tsc running in watch mode and recompile TypeScript to Content/JavaScript after file changes.",
+                "detail": "Watch TypeScript diagnostics without emitting files. The UE plugin handles PIE reloads.",
                 "type": "shell",
                 "command": "npm",
                 "args": ["run", "watch"],

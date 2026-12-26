@@ -46,7 +46,7 @@ TSharedRef< FSlateStyleSet > FPuerTSToolStyle::Create()
 
 	Style->Set("PuerTSAutoMixinTool.NoTs", new IMAGE_BRUSH(TEXT("AutoMixinNoTs"), Icon20x20));
 	Style->Set("PuerTSAutoMixinTool.Bound", new IMAGE_BRUSH(TEXT("AutoMixinBound"), Icon20x20));
-	Style->Set("PuerTSAutoMixinTool.PreMixinError", new IMAGE_BRUSH(TEXT("AutoMixinPreMixinError"), Icon20x20));
+	Style->Set("PuerTSAutoMixinTool.BindingError", new IMAGE_BRUSH(TEXT("AutoMixinPreMixinError"), Icon20x20));
 	Style->Set("PuerTSAutoMixinTool.NoBlueprint", new IMAGE_BRUSH(TEXT("AutoMixinNoBlueprint"), Icon20x20));
 	return Style;
 }

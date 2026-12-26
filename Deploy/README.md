@@ -4,7 +4,7 @@ This folder contains the lightweight ESLint and Prettier setup used to standardi
 
 ## Usage
 
-Copy all files in this folder to the root of a UE project that contains a `TypeScript` folder.
+Install the plugin at `Plugins/PuerTSTool`. The project build script requires its `Scripts/build-bindings.cjs` file. Back up any existing project configuration before deployment, as the batch script replaces package.json and tooling configuration.
 
 If you want VSCode task buttons too, also copy the `.vscode` folder.
 

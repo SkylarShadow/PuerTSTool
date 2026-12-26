@@ -50,12 +50,10 @@ void FAutoMixinEditorTool::GenerateTS(const UBlueprint* Blueprint)
 		return;
 	}
 
-	const FString PreMixinFilePath = AutoMixinUtils::GetPreMixinFilePath();
-
-	// 如果 TS 文件已经存在，只需要修复/确认 PreMixin import，然后打开文件。
 	if (FPaths::FileExists(PathInfo.TsFilePath))
 	{
-		AutoMixinUtils::EnsurePreMixinImport(PreMixinFilePath, PathInfo.ImportPath);
+		FString Error;
+        AutoMixinUtils::Build(Error);
 		OpenCodeEditorForBpTS(PathInfo.TsFilePath);
 		if (GEditor)
 		{
@@ -139,8 +137,9 @@ void FAutoMixinEditorTool::GenerateTS(const UBlueprint* Blueprint)
 		GEditor->Exec(nullptr, TEXT("Puerts.Gen"), *GLog);
 	}
 
-	// 更新 PreMixin，确保新生成的 mixin 会被加载。
-	AutoMixinUtils::EnsurePreMixinImport(PreMixinFilePath, PathInfo.ImportPath);
+	// Rebuild metadata without importing business scripts.
+	FString Error;
+	AutoMixinUtils::Build(Error);
 }
 
 // 处理模板内容，替换占位符。

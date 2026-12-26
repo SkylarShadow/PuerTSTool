@@ -8,15 +8,8 @@ UPuerTSToolSettings::UPuerTSToolSettings()
 	DefaultTemplateName = TEXT("BpTemplate.ts");
 	TemplateDir = TEXT("Template");
 	TypeScriptDir = TEXT("TypeScript"); 
-	//PuertsFrameworkPath = TEXT("TypeScript"); 
-	ImportMixinFileName = TEXT("PreMixin.ts"); 
-	if (DoNotOverwritePaths.Num() == 0)
-	{
-		DoNotOverwritePaths.Add(TEXT("G_App.ts"));
-		DoNotOverwritePaths.Add(TEXT("PreMixin.ts"));
-	}
-	
-	if (TemplateMappings.IsEmpty())
+	DoNotOverwritePaths.Add(TEXT("Framework/"));
+    if (TemplateMappings.IsEmpty())
 	{
 		TemplateMappings = {
 			{

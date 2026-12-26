@@ -12,9 +12,8 @@
         "fix": "npm run lint && npm run format",
         "check": "npm run type-check && npm run lint:check && npm run format:check",
         "check:build": "npm run check && npm run build",
-        "watch": "tsc -p tsconfig.json --watch",
-        "hotreload": "npx --yes --ignore-scripts v8-hot-reload-kit@0.0.21 watch Content/JavaScript -h 127.0.0.1 -p 8080",
-        "build": "tsc -p tsconfig.json"
+        "watch": "tsc -p tsconfig.json --noEmit --watch",
+        "build": "node Plugins/PuerTSTool/Scripts/build-bindings.cjs . TypeScript --check"
     },
     "author": "Skylar",
     "license": "ISC",
@@ -34,8 +33,7 @@
     },
     "dependencies": {
         "source-map": "^0.7.6",
-        "source-map-support": "^0.5.21",
-        "puerts-editor": "file:./Content/JavaScript/PuertsEditor"
+        "source-map-support": "^0.5.21"
     },
     "private": true
 }

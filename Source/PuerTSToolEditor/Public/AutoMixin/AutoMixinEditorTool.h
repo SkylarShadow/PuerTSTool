@@ -18,7 +18,7 @@ public:
 
 	virtual void Uninitialize();
 
-	/** Mixin 按钮执行回调：生成/打开 TS 混入文件并更新 PreMixin.ts */
+	/** Mixin 按钮执行回调：生成/打开 TS 混入文件并更新绑定清单 */
 	static void GenerateTS(const UBlueprint* Blueprint);
 
 	/** 处理模板内容，替换占位符 */

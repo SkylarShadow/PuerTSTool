@@ -56,5 +56,14 @@ function findAssetPaths(document: vscode.TextDocument): AssetPathMatch[] {
         matches.push({ assetPath, range: new vscode.Range(start, end) });
     }
 
+    const binding = /\bexport\s+interface\s+\S+\s+extends\s+UE\.([\w$.\u0080-\uFFFF]+_C)\b/gu;
+    for (const match of text.matchAll(binding)) {
+        const parts = match[1].split(".");
+        const type = parts.pop();
+        const assetPath = "/" + parts.join("/") + "." + type;
+        const offset = match.index! + match[0].indexOf("UE.");
+        matches.push({ assetPath, range: new vscode.Range(document.positionAt(offset),
+            document.positionAt(offset + match[1].length + 3)) });
+    }
     return matches;
 }

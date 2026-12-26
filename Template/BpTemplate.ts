@@ -1,12 +1,6 @@
-import * as UE from "ue";
-import mixin, { EMixinMode } from "%ROOT_PATH%/Framework/Utils/mixin";
-
+import type * as UE from "ue";
 
 export interface %TS_NAME% extends %MIXIN_BLUEPRINT_TYPE% {}
-const assetPath = "%BLUEPRINT_PATH%";
-
-@mixin(assetPath, true, EMixinMode.Listening)
-export class %TS_NAME% implements %TS_NAME% {
-
-
+export class %TS_NAME% {
+    // Override UE events here. Initialize instance fields from UE lifecycle callbacks.
 }
