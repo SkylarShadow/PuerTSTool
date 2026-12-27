@@ -16,9 +16,9 @@
 #include "Editor.h"
 #include "Settings/LevelEditorPlaySettings.h"
 #else
-#include "Components/ActorComponent.h"
-#include "Engine/Level.h"
-#include "Streaming/LevelStreamingDelegates.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "UObject/UObjectHash.h"
+#include "UObject/UObjectArray.h"
 #endif
 
 namespace
@@ -74,6 +74,9 @@ int32 ClassDepth(const UClass* C)
 }
 
 class FTSSession
+#if !WITH_EDITOR
+    : public FUObjectArray::FUObjectCreateListener
+#endif
 {
     FTSBindings Table;
     TArray<FSlot> Slots;
@@ -87,7 +90,37 @@ class FTSSession
 #if WITH_EDITOR
     FDelegateHandle EndLoad;
 #else
-    FDelegateHandle LevelVisible;
+    FDelegateHandle ClassLoaded;
+    TArray<UClass*> MetaClasses;
+    bool Listening = false;
+
+    void OnUObjectArrayShutdown() override
+    {
+        if (Listening)
+        {
+            GUObjectArray.RemoveUObjectCreateListener(this);
+            Listening = false;
+        }
+    }
+
+    // AsyncLoading2 can invoke a package completion delegate before broadcasting
+    // OnHotfixableAssetLoaded. A native factory may create its first widget or
+    // component in that gap. Only inspect flags and the already loaded class:
+    // the new UObject is not constructed or hashed yet. This listener runs
+    // under the creation-listener lock. Never load assets or run business
+    // modules here. Busy suppresses callbacks from Mixin's own UFunctions.
+    void NotifyUObjectCreated(const UObjectBase* Object, int32) override
+    {
+        if (!IsInGameThread() || Busy || Faulted || IsGarbageCollecting() ||
+            (Object->GetFlags() & (RF_ClassDefaultObject | RF_ArchetypeObject | RF_NeedLoad)) != 0)
+            return;
+        UClass* C = Object->GetClass();
+        if (!C || C->HasAnyClassFlags(CLASS_Native) || Installed.Contains(C) || Unbound.Contains(C))
+            return;
+        if (Table.Packages.Contains(C->GetOutermost()->GetFName()))
+            Ensure(C);
+    }
+
 #endif
     bool Busy = false;
     bool Faulted = false;
@@ -247,23 +280,22 @@ class FTSSession
                 }
             });
 #else
-        // Cooked games cannot rely on OnEndLoadPackage. LevelAddedToWorld is too late
-        // for BeginPlay. Only visit this incoming level, not the whole binding table per cell.
-        LevelVisible = FLevelStreamingDelegates::OnLevelBeginMakingVisible.AddLambda(
-            [this](UWorld* W, const ULevelStreaming*, ULevel* Level)
-            {
-                if (!IsInGameThread() || !W || !W->IsGameWorld() || !Level || Busy)
-                    return;
-                for (AActor* Actor : Level->Actors)
-                {
-                    if (!IsValid(Actor))
-                        continue;
-                    Ensure(Actor->GetClass());
-                    for (UActorComponent* Component : Actor->GetComponents())
-                        if (IsValid(Component))
-                            Ensure(Component->GetClass());
-                }
-            });
+        // UE 5.9 matches exact metaclasses only. Never retain a game blueprint class here.
+        GetDerivedClasses(UBlueprintGeneratedClass::StaticClass(), MetaClasses, true);
+        MetaClasses.RemoveAll([](UClass* C) { return !C->HasAnyClassFlags(CLASS_Native); });
+        MetaClasses.Add(UBlueprintGeneratedClass::StaticClass());
+        for (UClass* C : MetaClasses)
+            FCoreUObjectDelegates::RegisterHotfixableAssetClass(C);
+        ClassLoaded = FCoreUObjectDelegates::OnHotfixableAssetLoaded.AddLambda([this](UObject* Asset)
+        {
+            if (!IsInGameThread() || Busy || !IsValid(Asset))
+                return;
+            auto* C = Cast<UBlueprintGeneratedClass>(Asset);
+            if (C && Table.Packages.Contains(C->GetOutermost()->GetFName()))
+                Ensure(C);
+        });
+        GUObjectArray.AddUObjectCreateListener(this);
+        Listening = true;
 #endif
         for (auto& C : GEngine->GetWorldContexts())
             Watch(C.World());
@@ -275,7 +307,10 @@ class FTSSession
 #if WITH_EDITOR
         FCoreUObjectDelegates::OnEndLoadPackage.Remove(EndLoad);
 #else
-        FLevelStreamingDelegates::OnLevelBeginMakingVisible.Remove(LevelVisible);
+        OnUObjectArrayShutdown();
+        FCoreUObjectDelegates::OnHotfixableAssetLoaded.Remove(ClassLoaded);
+        for (UClass* C : MetaClasses)
+            FCoreUObjectDelegates::UnregisterHotfixableAssetClass(C);
 #endif
         FWorldDelegates::OnPostWorldInitialization.Remove(WorldInit);
         FWorldDelegates::OnWorldCleanup.Remove(WorldEnd);
